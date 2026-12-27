@@ -22,7 +22,15 @@ export function usdcGuard({ seller, maxAmount, readBalance, onShortfall }) {
     const required = BigInt(offer.amount);
     if (required > maxAmount) return { abort: true, reason: "above_cap" };
 
-    const balance = await readBalance();
+    context.signal?.throwIfAborted();
+    let balance;
+    try {
+      balance = await readBalance(context.signal);
+    } catch (error) {
+      context.signal?.throwIfAborted();
+      if (error?.name === "AbortError") throw error;
+      return { abort: true, reason: "balance_unavailable" };
+    }
     context.signal?.throwIfAborted();
     if (typeof balance !== "bigint" || balance < 0n) {
       return { abort: true, reason: "balance_unavailable" };
