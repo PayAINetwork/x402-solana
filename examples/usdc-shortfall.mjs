@@ -1,0 +1,43 @@
+// A caller-owned beforePayment policy. The balance comes from the signing
+// wallet's USDC token account, in atomic units, never from the seller.
+// Install only on requests the user has approved for this seller and cap.
+export const MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+
+export function usdcGuard({ seller, maxAmount, readBalance, onShortfall }) {
+  return async (offer, context) => {
+    if (
+      context.protocolVersion !== 2 ||
+      offer.scheme !== "exact" ||
+      offer.network !== MAINNET ||
+      offer.asset !== USDC ||
+      !seller ||
+      offer.payTo !== seller ||
+      typeof maxAmount !== "bigint" ||
+      !/^[1-9][0-9]*$/.test(offer.amount)
+    ) {
+      return { abort: true, reason: "unexpected_offer" };
+    }
+
+    const required = BigInt(offer.amount);
+    if (required > maxAmount) return { abort: true, reason: "above_cap" };
+
+    const balance = await readBalance();
+    context.signal?.throwIfAborted();
+    if (typeof balance !== "bigint" || balance < 0n) {
+      return { abort: true, reason: "balance_unavailable" };
+    }
+    if (balance >= required) return;
+
+    // Let the user decide. Never auto-open a URL, copy a payTo address into
+    // a funding link or resume this request after the wallet is funded.
+    onShortfall({
+      missing: required - balance,
+      notice:
+        "Bitpont is an optional third party and may charge a fee. Review fees and fund only your own wallet.",
+      swapSOL: "https://www.bitpont.com/swap/sol/usdc/",
+      bridgeFromBase: "https://www.bitpont.com/bridge/base/usdc/solana/usdc/",
+    });
+    return { abort: true, reason: "insufficient_usdc" };
+  };
+}

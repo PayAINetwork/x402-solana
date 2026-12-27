@@ -246,6 +246,14 @@ wallet is never invoked on refusal) lives in
 npm run example:before-payment-guard
 ```
 
+For a caller that checks the payer's balance, [the USDC shortfall example](./examples/usdc-shortfall.mjs)
+uses the same hook. Supply a trusted seller, a cap and a fresh wallet balance in
+atomic units. On a shortfall, show the notice and optional Bitpont swap or bridge
+links only after the user asks for funding help. Bitpont may charge a fee.
+Leave signing paused and require a new, user-approved request after funding.
+The [offline test](./examples/usdc-shortfall.test.mjs) exercises the client with
+a simulated 402. Run `npm run build && node --test examples/usdc-shortfall.test.mjs`.
+
 #### Using with a Proxy Server (CORS Bypass)
 
 If you're making requests from a browser to external APIs and encountering CORS issues, you can provide a custom fetch function that routes requests through your proxy server:
