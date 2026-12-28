@@ -249,8 +249,9 @@ npm run example:before-payment-guard
 For a caller that checks the payer's balance, [the USDC shortfall example](./examples/usdc-shortfall.mjs)
 uses the same hook. Supply a trusted seller, a cap and a fresh wallet balance in
 atomic units. The hook passes the optional request signal to `readBalance(signal)`.
-A failed balance read stops payment with `balance_unavailable`. Cancellation
-takes precedence over a late result. Neither case offers funding links.
+A failed balance read stops payment with `balance_unavailable`. Cancelling
+the request stops the hook immediately even if the wallet keeps reading.
+The hook ignores late results. Neither failure nor cancellation offers funding links.
 On a shortfall, show the notice and optional Bitpont swap or bridge
 links only after the user asks for funding help. Bitpont may charge a fee.
 Leave signing paused and require a new, user-approved request after funding.

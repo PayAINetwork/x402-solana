@@ -22,16 +22,26 @@ export function usdcGuard({ seller, maxAmount, readBalance, onShortfall }) {
     const required = BigInt(offer.amount);
     if (required > maxAmount) return { abort: true, reason: "above_cap" };
 
-    context.signal?.throwIfAborted();
+    const { signal } = context;
+    signal?.throwIfAborted();
     let balance;
+    let onAbort;
     try {
-      balance = await readBalance(context.signal);
+      // A wallet may ignore the signal. Stop waiting on cancellation and
+      // handle any later rejection without resuming the payment.
+      balance = await new Promise((resolve, reject) => {
+        onAbort = () => reject(signal.reason);
+        signal?.addEventListener("abort", onAbort, { once: true });
+        Promise.resolve(readBalance(signal)).then(resolve, reject);
+      });
     } catch (error) {
-      context.signal?.throwIfAborted();
+      signal?.throwIfAborted();
       if (error?.name === "AbortError") throw error;
       return { abort: true, reason: "balance_unavailable" };
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
     }
-    context.signal?.throwIfAborted();
+    signal?.throwIfAborted();
     if (typeof balance !== "bigint" || balance < 0n) {
       return { abort: true, reason: "balance_unavailable" };
     }

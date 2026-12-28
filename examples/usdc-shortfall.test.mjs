@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { test } from "node:test";
 import { createX402Client } from "../dist/client/index.mjs";
 import { MAINNET, USDC, usdcGuard } from "./usdc-shortfall.mjs";
@@ -136,4 +137,51 @@ test("cancellation remains visible if the wallet read also rejects", async () =>
     controller.signal,
   );
   assert.equal(review, undefined);
+});
+
+test("aborting does not wait for a wallet that ignores the signal", async () => {
+  const controller = new AbortController();
+  let start;
+  let finish;
+  const started = new Promise((resolve) => {
+    start = resolve;
+  });
+  const request = scenario(() => {
+    start();
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  });
+  const aborted = request.expectAbort(
+    { name: "AbortError" },
+    controller.signal,
+  );
+  await started;
+  controller.abort();
+  try {
+    // All abort handlers should finish before the next task. Keep the wallet
+    // pending until then so a late result cannot accidentally satisfy the test.
+    const result = await Promise.race([
+      aborted,
+      new Promise((resolve) => setImmediate(() => resolve("still waiting"))),
+    ]);
+    assert.equal(result, undefined);
+  } finally {
+    finish(0n);
+    await aborted;
+  }
+});
+
+test("reusing a request signal does not accumulate wallet listeners", async () => {
+  const { signal } = new AbortController();
+  for (const balance of [250000n, 0n, null]) {
+    const guard = usdcGuard({
+      seller,
+      maxAmount: 250000n,
+      readBalance: async () => balance,
+      onShortfall: () => {},
+    });
+    await guard(offer, { protocolVersion: 2, signal });
+    assert.equal(getEventListeners(signal, "abort").length, 0);
+  }
 });
