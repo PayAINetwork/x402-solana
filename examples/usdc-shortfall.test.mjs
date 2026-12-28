@@ -12,14 +12,14 @@ const offer = {
   amount: "250000",
   payTo: seller,
   maxTimeoutSeconds: 60,
-  extra: {},
+  extra: { feePayer: "29d2S7vB453rNYFdR5Ycwt7y9haRT5fwVwL9zTmBhfV2" },
 };
 
-function scenario(readBalance) {
+function scenario(readBalance, selected = offer) {
   let signatures = 0;
   let requests = 0;
   let review;
-  const challenge = { x402Version: 2, accepts: [offer] };
+  const challenge = { x402Version: 2, accepts: [selected] };
   const client = createX402Client({
     network: "solana",
     wallet: {
@@ -72,6 +72,21 @@ test("a shortfall aborts the real client before signing or retrying", async () =
     "https://www.bitpont.com/bridge/base/usdc/solana/usdc/",
   );
   assert.match(review.notice, /fee/);
+});
+
+test("an invalid facilitator fee payer stops before any wallet lookup", async () => {
+  for (const extra of [undefined, {}, { feePayer: 1 }, { feePayer: "bad" }]) {
+    let reads = 0;
+    const request = scenario(
+      async () => {
+        reads++;
+        return 0n;
+      },
+      { ...offer, extra },
+    );
+    assert.equal(await request.expectAbort(/unexpected_offer/), undefined);
+    assert.equal(reads, 0);
+  }
 });
 
 test("only an eligible shortfall presents routes", async () => {

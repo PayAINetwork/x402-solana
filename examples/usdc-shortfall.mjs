@@ -1,8 +1,21 @@
+import { PublicKey } from "@solana/web3.js";
+
 // A caller-owned beforePayment policy. The balance comes from the signing
 // wallet's USDC token account, in atomic units, never from the seller.
 // Install only on requests the user has approved for this seller and cap.
 export const MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+
+// The transaction builder requires a facilitator public key. Funding the
+// buyer cannot fix a missing or malformed fee payer in the seller's offer.
+function hasFeePayer(address) {
+  if (typeof address !== "string" || address.length > 44) return false;
+  try {
+    return new PublicKey(address).toBase58() === address;
+  } catch {
+    return false;
+  }
+}
 
 export function usdcGuard({ seller, maxAmount, readBalance, onShortfall }) {
   return async (offer, context) => {
@@ -13,6 +26,7 @@ export function usdcGuard({ seller, maxAmount, readBalance, onShortfall }) {
       offer.asset !== USDC ||
       !seller ||
       offer.payTo !== seller ||
+      !hasFeePayer(offer.extra?.feePayer) ||
       typeof maxAmount !== "bigint" ||
       !/^[1-9][0-9]*$/.test(offer.amount)
     ) {

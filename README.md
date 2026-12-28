@@ -248,7 +248,10 @@ npm run example:before-payment-guard
 
 For a caller that checks the payer's balance, [the USDC shortfall example](./examples/usdc-shortfall.mjs)
 uses the same hook. Supply a trusted seller, a cap and a fresh wallet balance in
-atomic units. The hook passes the optional request signal to `readBalance(signal)`.
+atomic units. The hook checks the facilitator public key in `extra.feePayer`
+before reading the wallet. A missing or malformed key stops the request
+without offering funding links. The hook passes the optional request signal
+to `readBalance(signal)`.
 A failed balance read stops payment with `balance_unavailable`. Cancelling
 the request stops the hook immediately even if the wallet keeps reading.
 The hook ignores late results. Neither failure nor cancellation offers funding links.
