@@ -15,7 +15,7 @@ const offer = {
   extra: { feePayer: "29d2S7vB453rNYFdR5Ycwt7y9haRT5fwVwL9zTmBhfV2" },
 };
 
-function scenario(readBalance, selected = offer) {
+function scenario(readBalance, selected = offer, trustedSeller = seller) {
   let signatures = 0;
   let requests = 0;
   let review;
@@ -41,7 +41,7 @@ function scenario(readBalance, selected = offer) {
       });
     },
     beforePayment: usdcGuard({
-      seller,
+      seller: trustedSeller,
       maxAmount: 250000n,
       readBalance,
       onShortfall: (options) => {
@@ -72,6 +72,22 @@ test("a shortfall aborts the real client before signing or retrying", async () =
     "https://www.bitpont.com/bridge/base/usdc/solana/usdc/",
   );
   assert.match(review.notice, /fee/);
+});
+
+test("a matching but invalid seller stops before checking the wallet", async () => {
+  for (const payTo of ["bad", " ", "0".repeat(44), "x".repeat(45)]) {
+    let reads = 0;
+    const request = scenario(
+      async () => {
+        reads++;
+        return 0n;
+      },
+      { ...offer, payTo },
+      payTo,
+    );
+    assert.equal(await request.expectAbort(/unexpected_offer/), undefined);
+    assert.equal(reads, 0);
+  }
 });
 
 test("an invalid facilitator fee payer stops before any wallet lookup", async () => {
@@ -106,6 +122,7 @@ test("only an eligible shortfall presents routes", async () => {
     { network: "solana-devnet" },
     { asset: "USDC" },
     { payTo: "other" },
+    { payTo: offer.extra.feePayer },
     { amount: "250001" },
     { amount: "0" },
     { scheme: "other" },
