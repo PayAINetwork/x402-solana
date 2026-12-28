@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { test } from "node:test";
+import { PublicKey } from "@solana/web3.js";
 import { createX402Client } from "../dist/client/index.mjs";
 import { MAINNET, USDC, usdcGuard } from "./usdc-shortfall.mjs";
 
 const seller = "7cVfgArCheMR6Cs4t6vz5rfnqd56vZq4ndaBrY5xkxXy";
+const [programAddress] = PublicKey.findProgramAddressSync(
+  [Buffer.from("shortfall-test")],
+  PublicKey.default,
+);
+const offCurve = programAddress.toBase58();
 const offer = {
   scheme: "exact",
   network: MAINNET,
@@ -75,7 +81,13 @@ test("a shortfall aborts the real client before signing or retrying", async () =
 });
 
 test("a matching but invalid seller stops before checking the wallet", async () => {
-  for (const payTo of ["bad", " ", "0".repeat(44), "x".repeat(45)]) {
+  for (const payTo of [
+    "bad",
+    " ",
+    "0".repeat(44),
+    "x".repeat(45),
+    offCurve,
+  ]) {
     let reads = 0;
     const request = scenario(
       async () => {
@@ -91,7 +103,13 @@ test("a matching but invalid seller stops before checking the wallet", async () 
 });
 
 test("an invalid facilitator fee payer stops before any wallet lookup", async () => {
-  for (const extra of [undefined, {}, { feePayer: 1 }, { feePayer: "bad" }]) {
+  for (const extra of [
+    undefined,
+    {},
+    { feePayer: 1 },
+    { feePayer: "bad" },
+    { feePayer: offCurve },
+  ]) {
     let reads = 0;
     const request = scenario(
       async () => {

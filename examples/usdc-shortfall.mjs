@@ -6,12 +6,13 @@ import { PublicKey } from "@solana/web3.js";
 export const MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
-// The builder needs both addresses. An exact match with a misconfigured
-// seller does not make that destination a valid Solana public key.
-function isPublicKey(address) {
+// The builder disallows off-curve token account owners and the fee payer
+// must sign. Check both before suggesting the payer fund this purchase.
+function isOnCurveKey(address) {
   if (typeof address !== "string" || address.length > 44) return false;
   try {
-    return new PublicKey(address).toBase58() === address;
+    const key = new PublicKey(address);
+    return key.toBase58() === address && PublicKey.isOnCurve(key);
   } catch {
     return false;
   }
@@ -25,8 +26,8 @@ export function usdcGuard({ seller, maxAmount, readBalance, onShortfall }) {
       offer.network !== MAINNET ||
       offer.asset !== USDC ||
       offer.payTo !== seller ||
-      !isPublicKey(seller) ||
-      !isPublicKey(offer.extra?.feePayer) ||
+      !isOnCurveKey(seller) ||
+      !isOnCurveKey(offer.extra?.feePayer) ||
       typeof maxAmount !== "bigint" ||
       !/^[1-9][0-9]*$/.test(offer.amount)
     ) {
