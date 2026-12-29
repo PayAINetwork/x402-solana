@@ -5,6 +5,12 @@ import { PublicKey } from "@solana/web3.js";
 import { createX402Client } from "../dist/client/index.mjs";
 import { MAINNET, USDC, usdcGuard } from "./usdc-shortfall.mjs";
 
+const resourceUrl = "https://example.invalid/paid";
+const context = {
+  protocolVersion: 2,
+  requestUrl: resourceUrl,
+  responseUrl: resourceUrl,
+};
 const seller = "7cVfgArCheMR6Cs4t6vz5rfnqd56vZq4ndaBrY5xkxXy";
 const [programAddress] = PublicKey.findProgramAddressSync(
   [Buffer.from("shortfall-test")],
@@ -21,11 +27,16 @@ const offer = {
   extra: { feePayer: "29d2S7vB453rNYFdR5Ycwt7y9haRT5fwVwL9zTmBhfV2" },
 };
 
-function scenario(readBalance, selected = offer, trustedSeller = seller) {
+function scenario(
+  readBalance,
+  selected = offer,
+  trustedSeller = seller,
+  resource,
+) {
   let signatures = 0;
   let requests = 0;
   let review;
-  const challenge = { x402Version: 2, accepts: [selected] };
+  const challenge = { x402Version: 2, accepts: [selected], resource };
   const client = createX402Client({
     network: "solana",
     wallet: {
@@ -47,6 +58,7 @@ function scenario(readBalance, selected = offer, trustedSeller = seller) {
       });
     },
     beforePayment: usdcGuard({
+      resourceUrl,
       seller: trustedSeller,
       maxAmount: 250000n,
       readBalance,
@@ -57,10 +69,7 @@ function scenario(readBalance, selected = offer, trustedSeller = seller) {
   });
   return {
     async expectAbort(reason, signal) {
-      await assert.rejects(
-        client.fetch("https://example.invalid/paid", { signal }),
-        reason,
-      );
+      await assert.rejects(client.fetch(resourceUrl, { signal }), reason);
       assert.equal(requests, 1);
       assert.equal(signatures, 0);
       return review;
@@ -80,14 +89,57 @@ test("a shortfall aborts the real client before signing or retrying", async () =
   assert.match(review.notice, /fee/);
 });
 
-test("a matching but invalid seller stops before checking the wallet", async () => {
-  for (const payTo of [
-    "bad",
-    " ",
-    "0".repeat(44),
-    "x".repeat(45),
-    offCurve,
+test("a different or malformed declared resource stops the client before any balance read", async () => {
+  for (const resource of [
+    { url: "/other" },
+    { url: "//other.invalid/paid" },
+    {},
+    null,
+    { url: " " },
   ]) {
+    let reads = 0;
+    const request = scenario(
+      async () => {
+        reads++;
+        return 0n;
+      },
+      offer,
+      seller,
+      resource,
+    );
+    assert.equal(await request.expectAbort(/unexpected_offer/), undefined);
+    assert.equal(reads, 0);
+  }
+  const request = scenario(async () => 0n, offer, seller, { url: "/paid" });
+  assert.equal(
+    (await request.expectAbort(/insufficient_usdc/)).missing,
+    250000n,
+  );
+});
+
+test("rejects a changed request or redirect even with an approved seller", async () => {
+  const guard = usdcGuard({
+    resourceUrl,
+    seller,
+    maxAmount: 250000n,
+    readBalance: () => assert.fail("unexpected balance read"),
+    onShortfall: () => assert.fail("unexpected funding prompt"),
+  });
+  for (const changed of [
+    { requestUrl: resourceUrl + "?item=2" },
+    { responseUrl: "https://other.invalid/paid" },
+    { responseUrl: "https://example.invalid/other" },
+    { responseUrl: "invalid" },
+  ]) {
+    assert.equal(
+      (await guard(offer, { ...context, ...changed })).reason,
+      "unexpected_offer",
+    );
+  }
+});
+
+test("a matching but invalid seller stops before checking the wallet", async () => {
+  for (const payTo of ["bad", " ", "0".repeat(44), "x".repeat(45), offCurve]) {
     let reads = 0;
     const request = scenario(
       async () => {
@@ -126,12 +178,12 @@ test("an invalid facilitator fee payer stops before any wallet lookup", async ()
 test("only an eligible shortfall presents routes", async () => {
   let balance = 250000n;
   const guard = usdcGuard({
+    resourceUrl,
     seller,
     maxAmount: balance,
     readBalance: async () => balance,
     onShortfall: () => assert.fail("unexpected funding prompt"),
   });
-  const context = { protocolVersion: 2 };
   assert.equal(await guard(offer, context), undefined);
   balance = null;
   assert.equal((await guard(offer, context)).reason, "balance_unavailable");
@@ -147,7 +199,10 @@ test("only an eligible shortfall presents routes", async () => {
   ]) {
     assert.equal((await guard({ ...offer, ...change }, context)).abort, true);
   }
-  assert.equal((await guard(offer, { protocolVersion: 1 })).abort, true);
+  assert.equal(
+    (await guard(offer, { ...context, protocolVersion: 1 })).abort,
+    true,
+  );
   const cancelled = AbortSignal.abort();
   await assert.rejects(guard(offer, { ...context, signal: cancelled }), {
     name: "AbortError",
@@ -226,12 +281,13 @@ test("reusing a request signal does not accumulate wallet listeners", async () =
   const { signal } = new AbortController();
   for (const balance of [250000n, 0n, null]) {
     const guard = usdcGuard({
+      resourceUrl,
       seller,
       maxAmount: 250000n,
       readBalance: async () => balance,
       onShortfall: () => {},
     });
-    await guard(offer, { protocolVersion: 2, signal });
+    await guard(offer, { ...context, signal });
     assert.equal(getEventListeners(signal, "abort").length, 0);
   }
 });

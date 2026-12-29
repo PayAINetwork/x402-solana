@@ -18,10 +18,51 @@ function isOnCurveKey(address) {
   }
 }
 
-export function usdcGuard({ seller, maxAmount, readBalance, onShortfall }) {
+// Bind the seller and cap to the exact resource approved by the caller.
+// A v2 challenge can name its resource with an absolute or relative URL.
+function matchesResource(
+  resourceUrl,
+  { requestUrl, responseUrl, declaredResource },
+) {
+  try {
+    const expected = new URL(resourceUrl);
+    if (
+      expected.protocol !== "https:" ||
+      expected.username ||
+      expected.password ||
+      expected.hash
+    ) {
+      return false;
+    }
+    if (
+      new URL(requestUrl).href !== expected.href ||
+      new URL(responseUrl).href !== expected.href
+    ) {
+      return false;
+    }
+    if (declaredResource === undefined) return true;
+    const url = declaredResource?.url;
+    return (
+      typeof url === "string" &&
+      url.trim() !== "" &&
+      new URL(url, expected).href === expected.href
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function usdcGuard({
+  resourceUrl,
+  seller,
+  maxAmount,
+  readBalance,
+  onShortfall,
+}) {
   return async (offer, context) => {
     if (
       context.protocolVersion !== 2 ||
+      !matchesResource(resourceUrl, context) ||
       offer.scheme !== "exact" ||
       offer.network !== MAINNET ||
       offer.asset !== USDC ||
