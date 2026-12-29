@@ -248,7 +248,9 @@ npm run example:before-payment-guard
 
 For a caller that checks the payer's balance, [the USDC shortfall example](./examples/usdc-shortfall.mjs)
 uses the same hook. Supply the approved HTTPS endpoint as `resourceUrl` along
-with a trusted seller, a cap and a fresh wallet balance in atomic units.
+with a trusted seller, the expected facilitator `feePayer`, a cap and a
+fresh wallet balance in atomic units. Configure both public keys independently
+of the 402 response. A different fee payer stops the request even if its key is valid.
 The request, final response and any declared resource must match that URL,
 including its path and query. The hook rejects redirects to other resources
 before reading the wallet. It also checks that the seller and

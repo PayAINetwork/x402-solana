@@ -2,7 +2,7 @@ import { PublicKey } from "@solana/web3.js";
 
 // A caller-owned beforePayment policy. The balance comes from the signing
 // wallet's USDC token account, in atomic units, never from the seller.
-// Install only on requests the user has approved for this seller and cap.
+// Pin the seller, facilitator fee payer and cap independently of the 402.
 export const MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
@@ -60,6 +60,7 @@ function matchesResource(
 export function usdcGuard({
   resourceUrl,
   seller,
+  feePayer,
   maxAmount,
   readBalance,
   onShortfall,
@@ -74,6 +75,7 @@ export function usdcGuard({
       offer.payTo !== seller ||
       !isOnCurveKey(seller) ||
       !isOnCurveKey(offer.extra?.feePayer) ||
+      offer.extra.feePayer !== feePayer ||
       typeof maxAmount !== "bigint" ||
       !/^[1-9][0-9]*$/.test(offer.amount)
     ) {

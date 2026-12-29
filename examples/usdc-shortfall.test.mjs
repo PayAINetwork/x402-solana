@@ -12,6 +12,7 @@ const context = {
   responseUrl: resourceUrl,
 };
 const seller = "7cVfgArCheMR6Cs4t6vz5rfnqd56vZq4ndaBrY5xkxXy";
+const feePayer = "29d2S7vB453rNYFdR5Ycwt7y9haRT5fwVwL9zTmBhfV2";
 const [programAddress] = PublicKey.findProgramAddressSync(
   [Buffer.from("shortfall-test")],
   PublicKey.default,
@@ -24,7 +25,7 @@ const offer = {
   amount: "250000",
   payTo: seller,
   maxTimeoutSeconds: 60,
-  extra: { feePayer: "29d2S7vB453rNYFdR5Ycwt7y9haRT5fwVwL9zTmBhfV2" },
+  extra: { feePayer },
 };
 
 function scenario(
@@ -60,6 +61,7 @@ function scenario(
     beforePayment: usdcGuard({
       resourceUrl,
       seller: trustedSeller,
+      feePayer,
       maxAmount: 250000n,
       readBalance,
       onShortfall: (options) => {
@@ -121,6 +123,7 @@ test("rejects a changed request or redirect even with an approved seller", async
   const guard = usdcGuard({
     resourceUrl,
     seller,
+    feePayer,
     maxAmount: 250000n,
     readBalance: () => assert.fail("unexpected balance read"),
     onShortfall: () => assert.fail("unexpected funding prompt"),
@@ -154,13 +157,15 @@ test("a matching but invalid seller stops before checking the wallet", async () 
   }
 });
 
-test("an invalid facilitator fee payer stops before any wallet lookup", async () => {
+test("an invalid or changed fee payer stops before any wallet lookup", async () => {
   for (const extra of [
     undefined,
     {},
     { feePayer: 1 },
     { feePayer: "bad" },
     { feePayer: offCurve },
+    // A valid key is insufficient if the approved sponsor changed.
+    { feePayer: seller },
   ]) {
     let reads = 0;
     const request = scenario(
@@ -200,6 +205,7 @@ test("a balance outside the SPL token range cannot authorize payment", async () 
   const guard = usdcGuard({
     resourceUrl,
     seller,
+    feePayer,
     maxAmount: 250000n,
     readBalance: () => balance,
     onShortfall: () => assert.fail("unexpected funding prompt"),
@@ -217,6 +223,7 @@ test("only an eligible shortfall presents routes", async () => {
   const guard = usdcGuard({
     resourceUrl,
     seller,
+    feePayer,
     maxAmount: balance,
     readBalance: async () => balance,
     onShortfall: () => assert.fail("unexpected funding prompt"),
@@ -320,6 +327,7 @@ test("reusing a request signal does not accumulate wallet listeners", async () =
     const guard = usdcGuard({
       resourceUrl,
       seller,
+      feePayer,
       maxAmount: 250000n,
       readBalance: async () => balance,
       onShortfall: () => {},
