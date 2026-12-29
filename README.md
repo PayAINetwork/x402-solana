@@ -255,9 +255,10 @@ before reading the wallet. It also checks that the seller and
 the facilitator in `extra.feePayer` have valid on-curve public keys. The
 client derives the seller's token account with off-curve owners disabled,
 and the fee payer must be able to sign. Missing, malformed or off-curve
-keys stop the request without offering funding links. The hook passes
-the optional request signal to `readBalance(signal)`.
-A failed balance read stops payment with `balance_unavailable`. Cancelling
+keys and the system program address stop the request without offering
+funding links. The hook passes the optional request signal to
+`readBalance(signal)`. A failed read or a balance outside the SPL token
+account's unsigned 64-bit range stops payment with `balance_unavailable`. Cancelling
 the request stops the hook immediately even if the wallet keeps reading.
 The hook ignores late results. Neither failure nor cancellation offers funding links.
 On a shortfall, show the notice and optional Bitpont swap or bridge

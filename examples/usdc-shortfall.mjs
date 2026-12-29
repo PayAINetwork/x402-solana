@@ -12,7 +12,12 @@ function isOnCurveKey(address) {
   if (typeof address !== "string" || address.length > 44) return false;
   try {
     const key = new PublicKey(address);
-    return key.toBase58() === address && PublicKey.isOnCurve(key);
+    // The all-zero system program passes the curve check but is not a wallet.
+    return (
+      !key.equals(PublicKey.default) &&
+      key.toBase58() === address &&
+      PublicKey.isOnCurve(key)
+    );
   } catch {
     return false;
   }
@@ -98,7 +103,8 @@ export function usdcGuard({
       signal?.removeEventListener("abort", onAbort);
     }
     signal?.throwIfAborted();
-    if (typeof balance !== "bigint" || balance < 0n) {
+    // An SPL token account holds an unsigned 64-bit balance.
+    if (typeof balance !== "bigint" || balance < 0n || balance >= 1n << 64n) {
       return { abort: true, reason: "balance_unavailable" };
     }
     if (balance >= required) return;

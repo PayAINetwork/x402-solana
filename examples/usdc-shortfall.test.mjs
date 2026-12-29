@@ -175,6 +175,43 @@ test("an invalid facilitator fee payer stops before any wallet lookup", async ()
   }
 });
 
+test("the system program cannot act as the seller or fee payer", async () => {
+  const system = PublicKey.default.toBase58();
+  for (const invalid of [
+    { ...offer, payTo: system },
+    { ...offer, extra: { feePayer: system } },
+  ]) {
+    let reads = 0;
+    const request = scenario(
+      () => {
+        reads++;
+        return 0n;
+      },
+      invalid,
+      invalid.payTo,
+    );
+    assert.equal(await request.expectAbort(/unexpected_offer/), undefined);
+    assert.equal(reads, 0);
+  }
+});
+
+test("a balance outside the SPL token range cannot authorize payment", async () => {
+  let balance = 1n << 64n;
+  const guard = usdcGuard({
+    resourceUrl,
+    seller,
+    maxAmount: 250000n,
+    readBalance: () => balance,
+    onShortfall: () => assert.fail("unexpected funding prompt"),
+  });
+  assert.deepEqual(await guard(offer, context), {
+    abort: true,
+    reason: "balance_unavailable",
+  });
+  balance -= 1n;
+  assert.equal(await guard(offer, context), undefined);
+});
+
 test("only an eligible shortfall presents routes", async () => {
   let balance = 250000n;
   const guard = usdcGuard({
