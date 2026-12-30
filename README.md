@@ -535,9 +535,12 @@ export async function POST(req: NextRequest) {
   );
 
   if (!paymentHeader) {
-    // Return 402 with v2 payment requirements
+    // Return 402 with v2 payment requirements (clients read the PAYMENT-REQUIRED header)
     const response = x402.create402Response(paymentRequirements, resourceUrl);
-    return NextResponse.json(response.body, { status: response.status });
+    return NextResponse.json(response.body, {
+      status: response.status,
+      headers: response.headers,
+    });
   }
 
   // 3. Verify payment
@@ -558,7 +561,17 @@ export async function POST(req: NextRequest) {
   // 5. Settle payment
   const settlement = await x402.settlePayment(paymentHeader, paymentRequirements);
   if (!settlement.success) {
-    console.error('Settlement failed:', settlement.errorReason);
+    // The payment may still land (`settlement_pending`, a facilitator timeout),
+    // so do not answer 402 here: that would ask the buyer to pay again.
+    console.error('Settlement not confirmed:', settlement.errorReason, settlement.transaction);
+    return NextResponse.json(
+      {
+        error: 'Payment not confirmed',
+        reason: settlement.errorReason,
+        transaction: settlement.transaction,
+      },
+      { status: 502 }
+    );
   }
 
   // 6. Return response
@@ -597,7 +610,7 @@ app.post('/api/paid-endpoint', async (req, res) => {
 
   if (!paymentHeader) {
     const response = x402.create402Response(paymentRequirements, resourceUrl);
-    return res.status(response.status).json(response.body);
+    return res.status(response.status).set(response.headers).json(response.body);
   }
 
   const verified = await x402.verifyPayment(paymentHeader, paymentRequirements);
@@ -609,7 +622,17 @@ app.post('/api/paid-endpoint', async (req, res) => {
   }
 
   const result = await yourBusinessLogic(req);
-  await x402.settlePayment(paymentHeader, paymentRequirements);
+
+  const settlement = await x402.settlePayment(paymentHeader, paymentRequirements);
+  if (!settlement.success) {
+    // The payment may still land, so do not answer 402 here (see the Next.js example)
+    console.error('Settlement not confirmed:', settlement.errorReason, settlement.transaction);
+    return res.status(502).json({
+      error: 'Payment not confirmed',
+      reason: settlement.errorReason,
+      transaction: settlement.transaction,
+    });
+  }
 
   res.json(result);
 });
@@ -665,7 +688,7 @@ Creates a new payment handler instance.
 
 - `extractPayment(headers)` - Extract PAYMENT-SIGNATURE header from request
 - `createPaymentRequirements(routeConfig, resourceUrl)` - Create v2 payment requirements object
-- `create402Response(requirements, resourceUrl)` - Create v2 402 response body
+- `create402Response(requirements, resourceUrl)` - Create v2 402 response: `status`, `headers` (`PAYMENT-REQUIRED`) and `body`
 - `verifyPayment(header, requirements)` - Verify payment with facilitator
 - `settlePayment(header, requirements)` - Settle payment with facilitator
 - `getNetwork()` - Get the network in CAIP-2 format
@@ -852,7 +875,7 @@ const usd = fromAtomicUnits('2500000', 6); // 2.5
 
 ### PaymentRequired Response (v2)
 
-When a resource requires payment, the server returns a 402 status with this body:
+When a resource requires payment, the server returns a 402 status with this body, also sent base64-encoded in the `PAYMENT-REQUIRED` header:
 
 ```json
 {

@@ -5,6 +5,7 @@ import type {
   SettleResponse,
   Network,
 } from '@x402/core/types';
+import { safeBase64Encode } from '@x402/core/utils';
 import type { X402ServerConfig, RouteConfig, TokenAsset } from '../types';
 import { toCAIP2Network } from '../types';
 import { getDefaultRpcUrl, getDefaultTokenAsset } from '../utils';
@@ -103,8 +104,9 @@ export class X402PaymentHandler {
   }
 
   /**
-   * Create a 402 Payment Required response body (v2)
-   * Use this with your framework's response method
+   * Create a 402 Payment Required response (v2)
+   * Send the status, headers and body with your framework's response method.
+   * v2 clients read the requirements from the PAYMENT-REQUIRED header.
    *
    * @param requirements - Payment requirements (from createPaymentRequirements)
    * @param resourceUrl - URL of the protected resource
@@ -114,20 +116,24 @@ export class X402PaymentHandler {
     resourceUrl: string
   ): {
     status: 402;
+    headers: { 'PAYMENT-REQUIRED': string };
     body: PaymentRequired;
   } {
+    const body: PaymentRequired = {
+      x402Version: 2,
+      resource: {
+        url: resourceUrl,
+        description: (requirements.extra?.description as string) || '',
+        mimeType: (requirements.extra?.mimeType as string) || 'application/json',
+      },
+      accepts: [requirements],
+      error: 'Payment required',
+    };
+
     return {
       status: 402,
-      body: {
-        x402Version: 2,
-        resource: {
-          url: resourceUrl,
-          description: (requirements.extra?.description as string) || '',
-          mimeType: (requirements.extra?.mimeType as string) || 'application/json',
-        },
-        accepts: [requirements],
-        error: 'Payment required',
-      },
+      headers: { 'PAYMENT-REQUIRED': safeBase64Encode(JSON.stringify(body)) },
+      body,
     };
   }
 
