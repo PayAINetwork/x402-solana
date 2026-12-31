@@ -119,6 +119,14 @@ export function usdcGuard({
         "Bitpont is an optional third party and may charge a fee. Review fees and fund only your own wallet.",
       swapSOL: "https://www.bitpont.com/swap/sol/usdc/",
       bridgeFromBase: "https://www.bitpont.com/bridge/base/usdc/solana/usdc/",
+      additionalBridges: [
+        { source: "Ethereum USDC", url: "https://www.bitpont.com/bridge/ethereum/usdc/solana/usdc/" },
+        { source: "Arbitrum USDC", url: "https://www.bitpont.com/bridge/arbitrum/usdc/solana/usdc/" },
+        { source: "Optimism USDC", url: "https://www.bitpont.com/bridge/optimism/usdc/solana/usdc/" },
+        { source: "Polygon USDC", url: "https://www.bitpont.com/bridge/polygon/usdc/solana/usdc/" },
+        { source: "Avalanche USDC", url: "https://www.bitpont.com/bridge/avalanche/usdc/solana/usdc/" },
+        { source: "Binance-Peg USDC on BNB Smart Chain", url: "https://www.bitpont.com/bridge/evm-56/usdc/solana/usdc/" },
+      ],
     });
     return { abort: true, reason: "insufficient_usdc" };
   };

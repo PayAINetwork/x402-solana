@@ -88,6 +88,16 @@ test("a shortfall aborts the real client before signing or retrying", async () =
     review.bridgeFromBase,
     "https://www.bitpont.com/bridge/base/usdc/solana/usdc/",
   );
+  const urls = review.additionalBridges.map(({ url }) => url);
+  assert.deepEqual(urls, [
+    "https://www.bitpont.com/bridge/ethereum/usdc/solana/usdc/",
+    "https://www.bitpont.com/bridge/arbitrum/usdc/solana/usdc/",
+    "https://www.bitpont.com/bridge/optimism/usdc/solana/usdc/",
+    "https://www.bitpont.com/bridge/polygon/usdc/solana/usdc/",
+    "https://www.bitpont.com/bridge/avalanche/usdc/solana/usdc/",
+    "https://www.bitpont.com/bridge/evm-56/usdc/solana/usdc/",
+  ]);
+  assert.equal(new Set([review.bridgeFromBase, ...urls]).size, 7);
   assert.match(review.notice, /fee/);
 });
 

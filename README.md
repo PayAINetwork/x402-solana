@@ -265,6 +265,7 @@ the request stops the hook immediately even if the wallet keeps reading.
 The hook ignores late results. Neither failure nor cancellation offers funding links.
 On a shortfall, show the notice and optional Bitpont swap or bridge
 links only after the user asks for funding help. Bitpont may charge a fee.
+Keep the Base shortcut separate from `additionalBridges`. On BNB Smart Chain use Binance-Peg USDC and keep BNB for gas. Confirm the output is native Solana USDC.
 Leave signing paused and require a new, user-approved request after funding.
 The [offline test](./examples/usdc-shortfall.test.mjs) exercises the client with
 a simulated 402. Run `npm run build && node --test examples/usdc-shortfall.test.mjs`.
