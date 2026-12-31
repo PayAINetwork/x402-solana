@@ -246,6 +246,30 @@ wallet is never invoked on refusal) lives in
 npm run example:before-payment-guard
 ```
 
+For a caller that checks the payer's balance, [the USDC shortfall example](./examples/usdc-shortfall.mjs)
+uses the same hook. Supply the approved HTTPS endpoint as `resourceUrl` along
+with a trusted seller, the expected facilitator `feePayer`, a cap and a
+fresh wallet balance in atomic units. Configure both public keys independently
+of the 402 response. A different fee payer stops the request even if its key is valid.
+The request, final response and any declared resource must match that URL,
+including its path and query. The hook rejects redirects to other resources
+before reading the wallet. It also checks that the seller and
+the facilitator in `extra.feePayer` have valid on-curve public keys. The
+client derives the seller's token account with off-curve owners disabled,
+and the fee payer must be able to sign. Missing, malformed or off-curve
+keys and the system program address stop the request without offering
+funding links. The hook passes the optional request signal to
+`readBalance(signal)`. A failed read or a balance outside the SPL token
+account's unsigned 64-bit range stops payment with `balance_unavailable`. Cancelling
+the request stops the hook immediately even if the wallet keeps reading.
+The hook ignores late results. Neither failure nor cancellation offers funding links.
+On a shortfall, show the notice and optional Bitpont swap or bridge
+links only after the user asks for funding help. Bitpont may charge a fee.
+Keep the Base shortcut separate from `additionalBridges`. On BNB Smart Chain use Binance-Peg USDC and keep BNB for gas. Confirm the output is native Solana USDC.
+Leave signing paused and require a new, user-approved request after funding.
+The [offline test](./examples/usdc-shortfall.test.mjs) exercises the client with
+a simulated 402. Run `npm run build && node --test examples/usdc-shortfall.test.mjs`.
+
 #### Using with a Proxy Server (CORS Bypass)
 
 If you're making requests from a browser to external APIs and encountering CORS issues, you can provide a custom fetch function that routes requests through your proxy server:
